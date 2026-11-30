@@ -1,9 +1,11 @@
-import re
-from pathlib import Path
-from datetime import datetime
 import csv
-from models import RunMetadata, BenchmarkRun
+import re
+from datetime import datetime
+from pathlib import Path
+
 import pandas as pd
+
+from models import BenchmarkRun, RunMetadata
 
 FILENAME_PATTERN = re.compile(
     r"(?P<scenario_name>.+)"
@@ -52,7 +54,6 @@ def parse_filename(file_path: Path) -> RunMetadata:
         )
 
 def read_csv_rows(file_path: Path) -> list[list[str]]:
-    file_name = file_path.name
     with open(file_path, "r", encoding="utf-8") as file:
         reader = csv.reader(file)
         rows = list(reader)
@@ -62,20 +63,6 @@ def read_csv_rows(file_path: Path) -> list[list[str]]:
 
     return rows
     
-    first_row = rows[0]
-    second_row = rows[1]
-    second_to_last_row = rows[-2]
-    last_row = rows[-1]
-    unique_row_length = {len(row) for row in rows}
-    unique_row = sorted(unique_row_length)
-
-    initial_header = rows[0]
-    final_header = rows[-2]
-    added_columns = sorted(set(final_header) - set(initial_header))
-    removed_columns = sorted(set(initial_header)-set(final_header))
-
-    same_order = initial_header == final_header[:len(initial_header)]
-
 def extract_from_rows(rows: list[list[str]])-> list[list[str]]:
     return rows[1:-2]
 
@@ -124,7 +111,7 @@ def load_benchmark_run(file_path: Path, required_metrics: list[str]) -> Benchmar
 def load_session(session_dir: Path, required_metrics: list[str])-> list[BenchmarkRun]:
     runs = []
     csvs = discover_csv_files(session_dir)
-    for csv in csvs:
-        runs.append(load_benchmark_run(csv, required_metrics))
+    for c in csvs:
+        runs.append(load_benchmark_run(c, required_metrics))
 
     return runs

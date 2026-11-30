@@ -1,7 +1,9 @@
 from dataclasses import dataclass
-import pandas as pd
 from datetime import datetime
 from pathlib import Path
+
+
+import pandas as pd
 
 
 @dataclass(frozen=True)
@@ -15,3 +17,10 @@ class RunMetadata:
 class BenchmarkRun:
     metadata : RunMetadata
     frames : pd.DataFrame
+
+@dataclass
+class RunAnalysis:
+    metadata: RunMetadata
+    metric_stats: dict[str, dict[str, float]]
+    frame_budget_stats: dict[str, int | float]
+    bottleneck_stats: dict[str, dict[str, int | float]]
