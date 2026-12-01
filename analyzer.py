@@ -1,6 +1,7 @@
 import data_loader
 from models import BenchmarkRun, RunAnalysis
 import pandas as pd
+import statistics
 
 def calc_single_metric_stats(run: BenchmarkRun, metric: str)-> dict[str, float]:
     metric_data = run.frames[metric]
@@ -14,13 +15,13 @@ def calc_single_metric_stats(run: BenchmarkRun, metric: str)-> dict[str, float]:
     std_value = metric_data.std(ddof=0) 
 
     result = {
-        "mean": mean_value,
-        "median": median_value,
-        "min": min_value,
-        "max": max_value,
-        "p95": p95_value,
-        "p99": p99_value,
-        "standard dev" : std_value
+        "mean": float(mean_value),
+        "median": float(median_value),
+        "min": float(min_value),
+        "max": float(max_value),
+        "p95": float(p95_value),
+        "p99": float(p99_value),
+        "standard_dev": float(std_value)
     }
 
     return result
@@ -96,3 +97,117 @@ def analyze_run(run: BenchmarkRun, metrics, bottleneck_metrics, frame_budget_ms)
          analyze_frame_budget(run.frames, frame_budget_ms),
          identify_bottleneck(run.frames, bottleneck_metrics, frame_budget_ms)
          )
+
+def group_runs_by_scenario(analyses : list[RunAnalysis])-> dict[str, list[RunAnalysis]]:
+    result = {}
+
+    for run in analyses:
+        scenario_name = run.metadata.scenario_name
+
+        if scenario_name not in result:
+            result[scenario_name] = []
+
+
+        result[scenario_name].append(run)
+
+    return result
+
+def extract_stat_value(runs: list[RunAnalysis], metric: str, stat: str)-> list[float]:
+    result = []
+    for run in runs:
+        result.append(run.metric_stats[metric][stat])
+
+    return result
+
+def aggregate_single_metric(runs: list[RunAnalysis], metric: str)-> dict[str, float]:
+    
+    return {
+        "mean": statistics.mean(extract_stat_value(runs, metric, "mean")),
+        "median": statistics.mean(extract_stat_value(runs, metric, "median")),
+        "min": min(extract_stat_value(runs, metric, "min")),
+        "max": max(extract_stat_value(runs, metric, "max")),
+        "p95": statistics.mean(extract_stat_value(runs, metric, "p95")),
+        "p99": statistics.mean(extract_stat_value(runs, metric, "p99")),
+        "standard_dev": statistics.mean(extract_stat_value(runs, metric, "standard_dev")),
+    }
+
+def aggregate_metrics(runs: list[RunAnalysis], metrics: list[str])-> dict[str, dict[str, float]]:
+    result = {}
+    for metric in metrics:
+        result[metric] = aggregate_single_metric(runs, metric)
+
+    return result
+
+def aggregate_frame_counts(runs: list[RunAnalysis])-> dict[str, int | float]:
+    total_valid_frames = 0
+    over_budget_count = 0
+
+    for run in runs:
+        total_valid_frames += run.frame_budget_stats["total_valid_frames"]
+        over_budget_count += run.frame_budget_stats["over_budget_count"]
+
+    return {
+        "total_valid_frames": total_valid_frames,
+        "total_over_budget_count": over_budget_count,
+        "total_over_budget_pct":  (over_budget_count / total_valid_frames)*100 ,
+    }
+
+def aggregate_excess_time(runs: list[RunAnalysis])-> dict[str, float]:
+    total_excess_time = 0
+    current_max = 0
+    for run in runs:
+        if run.frame_budget_stats["over_budget_count"] == 0:
+            continue
+
+        total_excess_time += (
+            run.frame_budget_stats["over_budget_count"]
+            * run.frame_budget_stats["mean_over_budget"]
+            )
+        current_max = max(current_max, run.frame_budget_stats["max_over_budget"])
+
+    total_overbudget_count = aggregate_frame_counts(runs)["total_over_budget_count"]
+    if total_overbudget_count == 0:
+        mean_over_budget_ms = 0
+    else:
+        mean_over_budget_ms = (total_excess_time / total_overbudget_count)
+
+    return {
+        "mean_over_budget_ms": mean_over_budget_ms,
+        "max_over_budget_ms":  current_max,
+    }
+
+def aggregate_frame_budget(runs: list[RunAnalysis])-> dict[str, float]:
+    agg_frame_counts = aggregate_frame_counts(runs)
+    agg_excess_time = aggregate_excess_time(runs)["total_over_budget_count"]
+
+    return {
+        "frame_budget_ms": runs[0].frame_budget_stats["frame_budget_ms"],
+        **agg_frame_counts,
+        ** agg_excess_time
+        }
+
+def aggregate_single_bottleneck_distribution(runs: list[RunAnalysis], metric: str)-> dict[str, float]:
+    total_bottleneck_count = 0
+    total_overbudget_count = aggregate_frame_counts(runs)["total_over_budget_count"]
+
+    for run in runs:
+        total_bottleneck_count += run.bottleneck_stats[metric]["count"]
+
+    if total_overbudget_count == 0:
+        total_percentage = 0
+    else:
+        total_percentage = (total_bottleneck_count / total_overbudget_count) * 100
+
+    return {
+        "count" : total_bottleneck_count,
+        "percentage" : total_percentage 
+    }
+
+def aggregate_bottleneck_distribution(runs: list[RunAnalysis], metrics: list[str])-> dict[str, dict[str, int | float]]:
+    result = {}
+
+    for metric in metrics:
+        result[metric] = aggregate_single_bottleneck_distribution(runs, metric)
+
+    return result
+        
