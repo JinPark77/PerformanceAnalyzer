@@ -24,3 +24,12 @@ class RunAnalysis:
     metric_stats: dict[str, dict[str, float]]
     frame_budget_stats: dict[str, int | float]
     bottleneck_stats: dict[str, dict[str, int | float]]
+
+@dataclass
+class ScenarioAnalysis:
+    scenario_name : str
+    run_count : int
+    agg_metric_stats: dict[str, dict[str, float]]
+    agg_frame_budget_stats: dict[str, int | float]
+    agg_bottleneck_stats: dict[str, dict[str, int | float]]
+    agg_variability_stats: dict[str, dict[str, float]]

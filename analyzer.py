@@ -1,5 +1,5 @@
 import data_loader
-from models import BenchmarkRun, RunAnalysis
+from models import BenchmarkRun, RunAnalysis, ScenarioAnalysis
 import pandas as pd
 import statistics
 
@@ -178,7 +178,7 @@ def aggregate_excess_time(runs: list[RunAnalysis])-> dict[str, float]:
 
 def aggregate_frame_budget(runs: list[RunAnalysis])-> dict[str, float]:
     agg_frame_counts = aggregate_frame_counts(runs)
-    agg_excess_time = aggregate_excess_time(runs)["total_over_budget_count"]
+    agg_excess_time = aggregate_excess_time(runs)
 
     return {
         "frame_budget_ms": runs[0].frame_budget_stats["frame_budget_ms"],
@@ -189,6 +189,7 @@ def aggregate_frame_budget(runs: list[RunAnalysis])-> dict[str, float]:
 def aggregate_single_bottleneck_distribution(runs: list[RunAnalysis], metric: str)-> dict[str, float]:
     total_bottleneck_count = 0
     total_overbudget_count = aggregate_frame_counts(runs)["total_over_budget_count"]
+
 
     for run in runs:
         total_bottleneck_count += run.bottleneck_stats[metric]["count"]
@@ -210,4 +211,42 @@ def aggregate_bottleneck_distribution(runs: list[RunAnalysis], metrics: list[str
         result[metric] = aggregate_single_bottleneck_distribution(runs, metric)
 
     return result
-        
+
+def analyze_single_metric_variability(runs: list[RunAnalysis], metric: str) -> dict[str, float]:
+    raw_means = extract_stat_value(runs,metric, "mean")
+    mean_val = statistics.mean(raw_means)
+    min_val = min(raw_means)
+    max_val = max(raw_means)
+    range_val = max_val - min_val
+    std = statistics.pstdev(raw_means)
+    if mean_val == 0.0 :
+        cv_pct = 0.0
+    else:
+        cv_pct = (std / mean_val) * 100
+
+    return { 
+        "mean": mean_val,
+        "min": min_val,
+        "max": max_val,
+        "range": range_val,
+        "std" : std,
+        "cv_pct" : cv_pct,
+    }
+
+def analyze_metric_variability(runs: list[RunAnalysis], metrics: list[str])-> dict[str, dict[str, float]]:
+    result = {}
+    for metric in metrics:
+        result[metric] = analyze_single_metric_variability(runs, metric)
+
+    return result
+
+def analyze_scenario(runs: list[RunAnalysis], metrics: list[str], bottleneck_metrics: list[str])-> ScenarioAnalysis:
+
+    return ScenarioAnalysis(
+        scenario_name= runs[0].metadata.scenario_name,
+        run_count= len(runs),
+        agg_metric_stats= aggregate_metrics(runs, metrics),
+        agg_frame_budget_stats= aggregate_frame_budget(runs),
+        agg_bottleneck_stats= aggregate_bottleneck_distribution(runs, bottleneck_metrics),
+        agg_variability_stats= analyze_metric_variability(runs, metrics)
+    )
