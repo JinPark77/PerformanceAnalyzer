@@ -1,7 +1,7 @@
-from models import ScenarioAnalysis, ScenarioComparison
+from models import ScenarioAnalysis, ScenarioComparison, AggregatedSegmentAnalysis, SegmentComparison, ScenarioSpatialAnalysis, ScenarioSpatialComparison
 
 def find_baseline(
-        scenarios: list[ScenarioAnalysis],
+        scenarios: list[ScenarioAnalysis] | list[ScenarioSpatialAnalysis],
         baseline_name: str
 )-> ScenarioAnalysis:
     match = next(
@@ -24,8 +24,8 @@ def compare_values(baseline: float, candidate: float)-> dict[str, float | None]:
     }
 
 def compare_single_metric(
-        baseline: ScenarioAnalysis,
-        candidate: ScenarioAnalysis,
+        baseline: ScenarioAnalysis | AggregatedSegmentAnalysis,
+        candidate: ScenarioAnalysis | AggregatedSegmentAnalysis,
         metric: str,
         stat_keys: list[str]
 )-> dict[str, dict[str, float | None]]:
@@ -39,8 +39,8 @@ def compare_single_metric(
     return result
     
 def compare_all_metrics(
-        baseline: ScenarioAnalysis,
-        candidate: ScenarioAnalysis,
+        baseline: ScenarioAnalysis | AggregatedSegmentAnalysis,
+        candidate: ScenarioAnalysis | AggregatedSegmentAnalysis,
         metrics: list[str],
         stat_keys: list[str]
 )-> dict[str, dict[str, dict[str, float | None]]]:
@@ -51,8 +51,8 @@ def compare_all_metrics(
     return result
 
 def compare_frame_budget(
-        baseline: ScenarioAnalysis,
-        candidate: ScenarioAnalysis,
+       baseline: ScenarioAnalysis | AggregatedSegmentAnalysis,
+        candidate: ScenarioAnalysis | AggregatedSegmentAnalysis,
         )-> dict[str, dict[str, float|None]]:
     baseline_stats = baseline.agg_frame_budget_stats
     candidate_stats = candidate.agg_frame_budget_stats
@@ -93,7 +93,7 @@ def classify_metric_comparison(
                  **stat_values,
                  "classification": classification
                 }
-        result[metric][stat_key] = classified_stats
+            result[metric][stat_key] = classified_stats
 
     return result
 
@@ -108,7 +108,7 @@ def classify_frame_budget_comparison(
 
         result[stat_key] = {
             **stats,
-            "classificaion": classification
+            "classification": classification
         }
 
     return result
@@ -150,3 +150,77 @@ def compare_all_scenarios(
 
     return result
     
+def compare_segment(
+    baseline: AggregatedSegmentAnalysis,
+    candidate: AggregatedSegmentAnalysis,
+    metrics: list[str],
+    stat_keys: list[str],
+    threshold_pct: float,
+) -> SegmentComparison:
+    metric_comparison = compare_all_metrics(baseline, candidate, metrics, stat_keys,)
+    frame_budget_comparison = compare_frame_budget(baseline,candidate,)
+    classified_metric = classify_metric_comparison(metric_comparison, threshold_pct,)
+    classified_frame_budget = classify_frame_budget_comparison(frame_budget_comparison, threshold_pct,)
+
+    return SegmentComparison(
+        segment_id=baseline.segment_id,
+        baseline_run_count=baseline.run_count,
+        candidate_run_count=candidate.run_count,
+        baseline_sample_count=baseline.total_sample_count,
+        candidate_sample_count=candidate.total_sample_count,
+        metric_comparisons=classified_metric,
+        frame_budget_comparisons=classified_frame_budget,
+    )
+
+def compare_scenario_spatial(
+    baseline: ScenarioSpatialAnalysis,
+    candidate: ScenarioSpatialAnalysis,
+    metrics: list[str],
+    stat_keys: list[str],
+    threshold_pct: float,
+) -> ScenarioSpatialComparison:
+    common_ids = (baseline.segments.keys() & candidate.segments.keys())
+
+    result = {}
+
+    for segment_id in sorted(common_ids):
+        result[segment_id] = compare_segment(
+            baseline.segments[segment_id],
+            candidate.segments[segment_id],
+            metrics,
+            stat_keys,
+            threshold_pct,
+        )
+
+    return ScenarioSpatialComparison(
+        baseline_name=baseline.scenario_name,
+        candidate_name=candidate.scenario_name,
+        segment_size=baseline.segment_size,
+        segments=result,
+    )
+
+def compare_all_spatial_scenarios(
+    scenarios: list[ScenarioSpatialAnalysis],
+    baseline_name: str,
+    metrics: list[str],
+    stat_keys: list[str],
+    threshold_pct: float,
+) -> list[ScenarioSpatialComparison]:
+    baseline = find_baseline(scenarios, baseline_name)
+    result = []
+
+    for candidate in scenarios:
+        if candidate.scenario_name == baseline_name:
+            continue
+
+        comparison = compare_scenario_spatial(
+            baseline,
+            candidate,
+            metrics,
+            stat_keys,
+            threshold_pct,
+        )
+
+        result.append(comparison)
+
+    return result
