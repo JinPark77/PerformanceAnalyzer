@@ -99,10 +99,10 @@ def analyze_run(run: BenchmarkRun, metrics, bottleneck_metrics, frame_budget_ms)
          identify_bottleneck(df, bottleneck_metrics, frame_budget_ms)
          )
 
-def group_runs_by_scenario(analyses : list[RunAnalysis])-> dict[str, list[RunAnalysis]]:
+def group_runs_by_scenario(analysis : list[RunAnalysis])-> dict[str, list[RunAnalysis]]:
     result = {}
 
-    for run in analyses:
+    for run in analysis:
         scenario_name = run.metadata.scenario_name
 
         if scenario_name not in result:

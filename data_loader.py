@@ -66,26 +66,26 @@ def read_csv_rows(file_path: Path) -> list[list[str]]:
 def extract_from_rows(rows: list[list[str]])-> list[list[str]]:
     return rows[1:-2]
 
-def create_frame_dataframe(frame_rows: list[list[str]], final_header: list[str])-> pd.DataFrame:
-    df = pd.DataFrame(frame_rows, columns=final_header)
-    df["FrameTime"] = pd.to_numeric(df["FrameTime"], errors="coerce")
-    return df
+def create_frame_dataframe(
+    frame_rows: list[list[str]], final_header: list[str],
+    required_columns: list[str], file_path: Path,
+) -> pd.DataFrame:
+    positions = {}
+    for column in required_columns:
+        matches = [index for index, name in enumerate(final_header) if name == column]
+        if not matches:
+            raise ValueError(f"{file_path.name}: missing column {column!r}")
+        if len(matches) > 1:
+            raise ValueError(f"{file_path.name}: duplicate column {column!r}")
+        positions[column] = matches[0]
 
-def clean_frame_dataframe(df: pd.DataFrame)-> pd.DataFrame:
-    cleaned_df = df.copy()
-    for column in cleaned_df.columns:
-        if column == "EVENTS":
-            continue
-        cleaned_df[column] = pd.to_numeric(cleaned_df[column],errors="coerce")
-    return cleaned_df
-
-def validate_required_metrics(df: pd.DataFrame, required_metrics: list[str])-> None:
-    missing_metrics = []
-    for metric in required_metrics:
-        if metric not in df.columns:
-            missing_metrics.append(metric)
-    if missing_metrics:
-        raise ValueError(f"no column exist : {missing_metrics}")
+    return pd.DataFrame({
+        column: pd.to_numeric(
+            [row[index] if index < len(row) else None for row in frame_rows],
+            errors="coerce",
+        )
+        for column, index in positions.items()
+    })
 
 def validate_metrics_value(df: pd.DataFrame, required_metrics: list[str])-> None:
     invalid_metrics = []
@@ -101,10 +101,16 @@ def load_benchmark_run(file_path: Path, required_metrics: list[str]) -> Benchmar
     metadata = parse_filename(file_path)
     rows = read_csv_rows(file_path)
     frame_rows = extract_from_rows(rows)
-    df = create_frame_dataframe(frame_rows, rows[-2])
-    cleaned_df = clean_frame_dataframe(df)
-    validate_required_metrics(cleaned_df, required_metrics)
-    validate_metrics_value(cleaned_df,required_metrics)
+    required_columns = list(dict.fromkeys([
+        "FrameTime",
+        "AutoProfiler/SplineDist",
+        "View/PosX",
+        "View/PosY",
+        "View/PosZ",
+        *required_metrics,
+    ]))
+    cleaned_df = create_frame_dataframe(frame_rows, rows[-2], required_columns, file_path)
+    validate_metrics_value(cleaned_df, required_columns)
 
     return BenchmarkRun(metadata=metadata, frames= cleaned_df)
 

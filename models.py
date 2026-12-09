@@ -109,9 +109,17 @@ class AnalysisConfig:
 @dataclass
 class SessionAnalysis:
     config: AnalysisConfig
-    run_analyses: list[RunAnalysis]
-    scenario_analyses: list[ScenarioAnalysis]
+    run_analysis: list[RunAnalysis]
+    scenario_analysis: list[ScenarioAnalysis]
     scenario_comparisons: list[ScenarioComparison]
-    run_spatial_analyses: list[RunSpatialAnalysis]
-    scenario_spatial_analyses: list[ScenarioSpatialAnalysis]
+    run_spatial_analysis: list[RunSpatialAnalysis]
+    scenario_spatial_analysis: list[ScenarioSpatialAnalysis]
     spatial_comparisons: list[ScenarioSpatialComparison]
+
+@dataclass
+class ReportData:
+    session_id: str
+    analysis: SessionAnalysis
+    continuous_data: dict
+    spike_data: dict
+    segment_comparison_data: list[dict]

@@ -8,6 +8,9 @@ import json
 from models import AnalysisConfig
 from pipeline import analyze_session
 import exporter
+import data_loader
+import report_data
+import report_generator
 
 
 def main() -> None:
@@ -16,20 +19,27 @@ def main() -> None:
    session_dir = args.session_dir
    config = load_analysis_config(args.config)
 
-   result = analyze_session(session_dir, config)
+   # Load raw data
+   runs = data_loader.load_session(session_dir, [*config.metrics, *config.bottleneck_metrics])
 
-   print("Analysis completed.")
-   print(f"Runs: {len(result.run_analyses)}")
-   print(f"Scenarios: {len(result.scenario_analyses)}")
-   print(f"Scenario Comparisons: {len(result.scenario_comparisons)}")
-   print(f"Spatial Runs: {len(result.run_spatial_analyses)}")
-   print(f"Spatial Scenarios: {len(result.scenario_spatial_analyses)}")
-   print(f"Spatial Comparisons: {len(result.spatial_comparisons)}")
+   # analyze session data
+   result = analyze_session(runs, config)
+   # Export analysis
+   analysis_output_path = session_dir / "analysis" / "session_analysis.json"
+   exporter.export_analysis(result, analysis_output_path)
 
-   output_path = session_dir / "analysis" / "session_analysis.json"
+   # Prepare report data
+   prepared_data = report_data.prepare_report_data(
+        session_dir.name,
+        runs,
+        result,
+    )
 
-   exporter.export_analysis(result, output_path)
-   print(f"Analysis exported: {output_path}")
+   # Generate HTML report
+   report_path = session_dir / "reports" / "report.html"
+   report_generator.generate_html_report(prepared_data, report_path)
+
+   print(f"HTML report generated: {report_path}")
 
 def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
