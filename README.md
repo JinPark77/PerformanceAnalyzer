@@ -100,3 +100,10 @@ Although developed within Unreal Engine, the underlying benchmarking and analysi
 - Automotive visualization
 - Virtual production
 - Large-scale 3D environment optimization
+
+## Related Project
+
+[Unreal Automated Benchmark](https://github.com/JinPark77/AutomatedProfiler)
+
+The companion Unreal Engine tool responsible for
+automated benchmark execution and performance data collection.
